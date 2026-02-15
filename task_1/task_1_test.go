@@ -1,6 +1,7 @@
 package task_1
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -18,14 +19,21 @@ func expectedValue() int {
 }
 
 func TestTaskOneHasCorrectResult(t *testing.T) {
-	gotValue := runTask1(time.Second * 3)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*3)
+	defer cancel()
+	gotValue, err := runTask1(ctx)
+	require.NoError(t, err)
+
 	v := expectedValue()
 	require.Equal(t, v, gotValue, "Expected", v, "got", gotValue)
 }
 
 func TestTaskOneHasIncorrectResult(t *testing.T) {
-	gotValue := runTask1(time.Second * 1)
-	v := expectedValue()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*1)
+	defer cancel()
+	gotValue, err := runTask1(ctx)
+	require.Error(t, err)
 
+	v := expectedValue()
 	require.Less(t, gotValue, v, "Expected ", gotValue, "less than ", v)
 }

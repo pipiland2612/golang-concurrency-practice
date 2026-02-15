@@ -11,21 +11,19 @@ import (
 const numReqs = 30
 const burstLimit = 3
 
-func createRequest(n int) <-chan int {
+func createRequestChan(n int) chan<- int {
 	out := make(chan int)
 	go func() {
+		defer close(out)
 		for i := 0; i < n; i++ {
 			out <- i
 		}
-		close(out)
 	}()
-
 	return out
 }
 
-func burstLimiter(ctx context.Context) {
-	reqsChan := createRequest(numReqs)
-	ticker := time.NewTicker(time.Millisecond * 200)
+func burstLimiter(ctx context.Context, requestChan <-chan int) {
+	ticker := time.NewTicker(time.Millisecond * 2)
 	defer ticker.Stop()
 
 	burstLimitChan := make(chan time.Time, burstLimit)
@@ -44,20 +42,30 @@ func burstLimiter(ctx context.Context) {
 		}
 	}()
 
-	for i := 0; i < numReqs; i++ {
-		<-burstLimitChan
-		fmt.Printf("Processing request %v at time %v\n", <-reqsChan, time.Now().Local())
+	for i := range requestChan {
+		select {
+		case <-burstLimitChan:
+			fmt.Printf("Request %v handled successfully at time %v \n", i, time.Now().String())
+		case <-ctx.Done():
+			fmt.Printf("Got Error: %v\n", ctx.Err())
+			return
+		}
 	}
+
 }
 
-func normalLimiter() {
-	reqsChan := createRequest(numReqs)
+func limiter(ctx context.Context, requestChan <-chan int) {
 	ticker := time.NewTicker(time.Millisecond * 200)
 	defer ticker.Stop()
 
-	for i := 0; i < numReqs; i++ {
-		<-ticker.C
-		fmt.Printf("Processing request %v at time %v\n", <-reqsChan, time.Now().Local())
+	for i := range requestChan {
+		select {
+		case <-ticker.C:
+			fmt.Printf("Request %v handled successfully at time %v \n", i, time.Now().String())
+		case <-ctx.Done():
+			fmt.Printf("Got Error: %v\n", ctx.Err())
+			return
+		}
 	}
 }
 
@@ -65,5 +73,5 @@ func main() {
 	//ctx, cancel := context.WithCancel(context.Background())
 	//defer cancel()
 	//burstLimiter(ctx)
-	normalLimiter()
+	//normalLimiter()
 }

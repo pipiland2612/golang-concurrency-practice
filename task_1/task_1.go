@@ -12,7 +12,12 @@ const workers = 5
 
 // Task 1: Implement a worker pool that processes a stream of jobs.
 
-func gen(n int) <-chan int {
+type result struct {
+	value int
+	err   error
+}
+
+func generateInputChan(n int) <-chan int {
 	out := make(chan int)
 	go func() {
 		for i := 0; i < n; i++ {
@@ -28,16 +33,13 @@ func sq(v int) int {
 	return v * v
 }
 
-func runTask1(timeout time.Duration) int {
+func runTask1(ctx context.Context) (int, error) {
 	curr := time.Now()
-
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
 
 	var wg sync.WaitGroup
 
-	inputChan := gen(N)
-	resultChan := make(chan int)
+	inputChan := generateInputChan(N)
+	resultChan := make(chan result)
 
 	worker := func() {
 		defer wg.Done()
@@ -47,9 +49,9 @@ func runTask1(timeout time.Duration) int {
 				if !ok {
 					return
 				}
-				resultChan <- sq(input)
+				resultChan <- result{value: sq(input), err: nil}
 			case <-ctx.Done():
-				return
+				resultChan <- result{value: 0, err: ctx.Err()}
 			}
 		}
 	}
@@ -66,9 +68,12 @@ func runTask1(timeout time.Duration) int {
 
 	total := 0
 	for v := range resultChan {
-		total += v
+		if v.err != nil {
+			return 0, v.err
+		}
+		total += v.value
 	}
 	fmt.Printf("total: %d\n", total)
 	fmt.Printf("elapsed: %s\n", time.Since(curr))
-	return total
+	return total, nil
 }
