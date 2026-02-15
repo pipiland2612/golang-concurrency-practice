@@ -7,30 +7,31 @@ import (
 	"time"
 )
 
-const goroutines = 3
+const goroutines = 10
 
-//Task 2: Launch 3 goroutines simulating API calls with random latency. Return the result of the first one; discard the others.
+//Task 2: Launch 10 goroutines simulating API calls with random latency. Return the result of the first one; discard the others.
 
-func callApi(ctx context.Context, result chan<- string) {
+func doWork(ctx context.Context, resultChan chan<- string) {
 	delay := time.Duration(rand.Intn(1000)) * time.Millisecond
+	fmt.Printf("running in time %v \n", delay)
 
 	select {
+	case <-time.After(delay):
+		resultChan <- fmt.Sprintf("Successfully finished the task in time: %v", delay)
 	case <-ctx.Done():
 		return
-	case <-time.After(delay):
-		result <- "done"
 	}
 }
 
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
-	result := make(chan string)
+	resultChan := make(chan string)
 
 	for i := 0; i < goroutines; i++ {
-		go callApi(ctx, result)
+		go doWork(ctx, resultChan)
 	}
 
-	ret := <-result
+	ret := <-resultChan
 	cancel()
 
 	fmt.Println(ret)

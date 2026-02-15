@@ -1,8 +1,9 @@
-package task_5
+package main
 
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 /*
@@ -16,67 +17,58 @@ Concept: Non-blocking channel operations (select with default), sync.RWMutex for
 */
 
 type Agent struct {
-	mu   sync.Mutex
-	subs map[string][]chan string
-}
-
-func (a *Agent) Subscribe(text string) chan string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	ch := make(chan string, 10)
-	a.subs[text] = append(a.subs[text], ch)
-	return ch
-}
-
-func (a *Agent) Publish(topic string, msg string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	for _, ch := range a.subs[topic] {
-		select {
-		case ch <- msg:
-		default:
-			fmt.Printf("WARNING: Channel %v has been cancelled\n", ch)
-		}
-	}
-}
-
-func (a *Agent) Close() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	for _, ch := range a.subs {
-		for _, c := range ch {
-			close(c)
-		}
-	}
+	mu   sync.RWMutex
+	subs map[string][]chan<- string
 }
 
 func NewAgent() *Agent {
 	return &Agent{
-		subs: make(map[string][]chan string),
+		subs: make(map[string][]chan<- string),
 	}
 }
 
-func runTask2() {
+func (a *Agent) Subscribe(topic string, channelSize int) chan string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	ch := make(chan string, channelSize)
+	a.subs[topic] = append(a.subs[topic], ch)
+	return ch
+}
+
+func (a *Agent) Publish(topic string, msg string) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	for id, ch := range a.subs[topic] {
+		select {
+		case ch <- msg:
+		default:
+			fmt.Printf("dropped message '%v' for user %v \n", msg, id)
+		}
+	}
+}
+
+func main() {
 	agent := NewAgent()
-	defer agent.Close()
+	fastChan := agent.Subscribe("world", 10)
+	slowChan := agent.Subscribe("world", 1)
 
-	ch1 := agent.Subscribe("hello")
-	ch2 := agent.Subscribe("hello")
-	ch3 := agent.Subscribe("hello")
+	go func() {
+		for i := 0; i < 5; i++ {
+			agent.Publish("world", fmt.Sprintf("Message number %v", i))
+		}
+	}()
 
-	for i := 0; i < 10; i++ {
-		ch1 <- fmt.Sprintf("not %v", i)
+	time.Sleep(1 * time.Second)
+
+	fmt.Println("\n--- FastUser Inbox ---")
+	for len(fastChan) > 0 {
+		fmt.Println(<-fastChan)
 	}
 
-	go agent.Publish("hello", "hello world")
-
-	for i := 0; i < 10; i++ {
-		fmt.Println(<-ch1)
+	fmt.Println("\n--- SlowUser Inbox ---")
+	for len(slowChan) > 0 {
+		fmt.Println(<-slowChan)
 	}
-	fmt.Println(<-ch2)
-	fmt.Println(<-ch3)
-
 }

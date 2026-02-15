@@ -23,45 +23,43 @@ The Twist: If Stage 2 receives a 0, it will trigger a "Division by Zero" error. 
 */
 
 type Result struct {
-	val int
-	err error
+	value int
+	err   error
 }
 
 func generateData(ch chan<- Result) {
 	for i := 0; i < 10; i++ {
-		ch <- Result{val: i}
+		ch <- Result{i, nil}
 	}
 	close(ch)
 }
 
 func processData(in <-chan Result, out chan<- Result) {
-	for res := range in {
-		v := res.val
-		if v == 0 {
-			out <- Result{v, errors.New("error division by 0")}
+	for i := range in {
+		if i.value == 0 {
+			out <- Result{0, errors.New("can not divide by zero")}
 		} else {
-			out <- Result{v, nil}
+			out <- Result{i.value / 2, nil}
 		}
 	}
 	close(out)
 }
 
 func printData(in <-chan Result) {
-	for v := range in {
-		if v.err == nil {
-			fmt.Printf("Data processed successfully: %v \n", v.val)
+	for r := range in {
+		if r.err != nil {
+			fmt.Printf("Error: %v \n", r.err)
 		} else {
-			fmt.Printf("Data processed with error: %v \n", v.err)
+			fmt.Printf("Result: %v \n", r.value)
 		}
 	}
 }
 
 func main() {
-	stageOne := make(chan Result)
-	stageTwo := make(chan Result)
+	inChan := make(chan Result)
+	outChan := make(chan Result)
 
-	go generateData(stageOne)
-	go processData(stageOne, stageTwo)
-
-	printData(stageTwo)
+	go generateData(inChan)
+	go processData(inChan, outChan)
+	printData(outChan)
 }
