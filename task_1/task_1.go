@@ -1,4 +1,4 @@
-package main
+package task_1
 
 import (
 	"context"
@@ -23,28 +23,31 @@ func gen(n int) <-chan int {
 	return out
 }
 
-func sq(n int) int {
-	time.Sleep(time.Millisecond * 100)
-	return n * n
+func sq(v int) int {
+	time.Sleep(100 * time.Millisecond)
+	return v * v
 }
 
-func main() {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second*1)
+func runTask1(timeout time.Duration) int {
+	curr := time.Now()
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	var wg sync.WaitGroup
-	inputStream := gen(N)
 
-	resultStream := make(chan int)
+	inputChan := gen(N)
+	resultChan := make(chan int)
+
 	worker := func() {
 		defer wg.Done()
 		for {
 			select {
-			case input, ok := <-inputStream:
+			case input, ok := <-inputChan:
 				if !ok {
 					return
 				}
-				resultStream <- sq(input)
+				resultChan <- sq(input)
 			case <-ctx.Done():
 				return
 			}
@@ -58,13 +61,14 @@ func main() {
 
 	go func() {
 		wg.Wait()
-		close(resultStream)
+		close(resultChan)
 	}()
 
 	total := 0
-	for v := range resultStream {
+	for v := range resultChan {
 		total += v
 	}
-
-	fmt.Printf("Result: %v\n", total)
+	fmt.Printf("total: %d\n", total)
+	fmt.Printf("elapsed: %s\n", time.Since(curr))
+	return total
 }

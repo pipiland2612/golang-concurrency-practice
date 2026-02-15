@@ -1,4 +1,4 @@
-package main
+package task_5
 
 import (
 	"fmt"
@@ -59,7 +59,7 @@ func NewAgent() *Agent {
 	}
 }
 
-func main() {
+func runTask2() {
 	agent := NewAgent()
 	defer agent.Close()
 
