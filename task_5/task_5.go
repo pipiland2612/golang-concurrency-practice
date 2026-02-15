@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -36,13 +37,15 @@ func (a *Agent) Subscribe(topic string, channelSize int) chan string {
 	return ch
 }
 
-func (a *Agent) Publish(topic string, msg string) {
+func (a *Agent) Publish(ctx context.Context, topic string, msg string) {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
 	for id, ch := range a.subs[topic] {
 		select {
 		case ch <- msg:
+		case <-ctx.Done():
+			return
 		default:
 			fmt.Printf("dropped message '%v' for user %v \n", msg, id)
 		}
@@ -50,13 +53,16 @@ func (a *Agent) Publish(topic string, msg string) {
 }
 
 func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	agent := NewAgent()
 	fastChan := agent.Subscribe("world", 10)
 	slowChan := agent.Subscribe("world", 1)
 
 	go func() {
 		for i := 0; i < 5; i++ {
-			agent.Publish("world", fmt.Sprintf("Message number %v", i))
+			agent.Publish(ctx, "world", fmt.Sprintf("Message number %v", i))
 		}
 	}()
 

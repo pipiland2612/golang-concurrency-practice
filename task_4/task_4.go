@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -28,21 +29,32 @@ type Result struct {
 }
 
 func generateData(ch chan<- Result) {
+	defer close(ch)
 	for i := 0; i < 10; i++ {
 		ch <- Result{i, nil}
 	}
-	close(ch)
 }
 
-func processData(in <-chan Result, out chan<- Result) {
-	for i := range in {
-		if i.value == 0 {
-			out <- Result{0, errors.New("can not divide by zero")}
-		} else {
+func processData(ctx context.Context, in <-chan Result, out chan<- Result) {
+	defer close(out)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case i, ok := <-in:
+			if !ok {
+				out <- Result{0, ctx.Err()}
+				return
+			}
+
+			if i.value == 0 {
+				out <- Result{0, errors.New("can not divide by zero")}
+				continue
+			}
 			out <- Result{i.value / 2, nil}
 		}
 	}
-	close(out)
+
 }
 
 func printData(in <-chan Result) {
@@ -56,10 +68,12 @@ func printData(in <-chan Result) {
 }
 
 func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	inChan := make(chan Result)
 	outChan := make(chan Result)
 
 	go generateData(inChan)
-	go processData(inChan, outChan)
+	go processData(ctx, inChan, outChan)
 	printData(outChan)
 }
